@@ -72,10 +72,18 @@ export async function checkIsCurrentUserAdmin() {
  * @returns {Promise<object>} - אובייקט עם פרטי המשתמש.
  */
 export async function getCurrentUser() {
+    const isAdmin = await checkIsCurrentUserAdmin();
+    
+    // Get user properties from SharePoint
+    const endpoint = `/_api/SP.UserProfiles.PeopleManager/GetMyProperties`;
+    const userData = await spFetch(endpoint);
+    
     return {
         id: _spPageContextInfo.userId,
         name: _spPageContextInfo.userDisplayName,
-        isAdmin: await checkIsCurrentUserAdmin()
+        isAdmin: isAdmin,
+        department: userData.UserProfileProperties?.results?.find(p => p.Key === 'Department')?.Value || 'לא צוין',
+        rank: userData.UserProfileProperties?.results?.find(p => p.Key === 'Title')?.Value || 'לא צוין'
     };
 }
 
@@ -85,7 +93,7 @@ export async function getCurrentUser() {
  * @returns {Promise<Array<object>>} - מערך של אובייקטי בקשה.
  */
 export async function getRequests(isAdmin) {
-    let endpoint = `/_api/web/lists/getbytitle('${REQUESTS_LIST_NAME}')/items?$select=Id,Title,Created,RequestStatus,Author/Id,Author/Title&$expand=Author&$orderby=Created desc`;
+    let endpoint = `/_api/web/lists/getbytitle('${REQUESTS_LIST_NAME}')/items?$select=Id,Title,Created,RequestStatus,SharedWith,Author/Id,Author/Title&$expand=Author&$orderby=Created desc`;
     
     // אם המשתמש אינו מנהל, סנן את התוצאות כך שיראה רק את הבקשות של עצמו
     if (!isAdmin) {
@@ -99,7 +107,9 @@ export async function getRequests(isAdmin) {
         reason: item.Title, // השתמשנו בעמודת Title עבור סיבת הבקשה
         status: item.RequestStatus,
         author: item.Author.Title,
-        created: new Date(item.Created).toLocaleDateString('he-IL')
+        created: new Date(item.Created).toLocaleDateString('he-IL'),
+        createdDate: new Date(item.Created), // Keep raw date for sorting
+        sharedWith: item.SharedWith ? JSON.parse(item.SharedWith) : []
     }));
 }
 
@@ -123,13 +133,29 @@ export async function getRequestItems(requestId) {
  * שולח בקשה חדשה ל-SharePoint.
  * @param {string} reason - סיבת הבקשה.
  * @param {Array<object>} items - מערך של פריטים.
+ * @param {Array<number>} sharedUserIds - מערך של מזהי משתמשים לשיתוף.
  * @returns {Promise<object>} - מחזיר את נתוני הבקשה החדשה שנוצרה.
  */
-export async function submitNewRequest(reason, items) {
+export async function submitNewRequest(reason, items, sharedUserIds = []) {
     const digest = await getFormDigest();
     
+    // Get user names for shared users
+    let sharedUserNames = [];
+    if (sharedUserIds.length > 0) {
+        const allUsers = await getAllUsers();
+        sharedUserNames = sharedUserIds.map(id => {
+            const user = allUsers.find(u => u.id === id);
+            return user ? user.name : '';
+        }).filter(name => name);
+    }
+    
     // 1. צור את רשומת הבקשה הראשית
-    const requestBody = { '__metadata': { 'type': `SP.Data.${REQUESTS_LIST_NAME}ListItem` }, 'Title': reason, 'RequestStatus': 'ממתין' };
+    const requestBody = { 
+        '__metadata': { 'type': `SP.Data.${REQUESTS_LIST_NAME}ListItem` }, 
+        'Title': reason, 
+        'RequestStatus': 'ממתין',
+        'SharedWith': JSON.stringify(sharedUserNames)
+    };
     const newRequestData = await spFetch(`/_api/web/lists/getbytitle('${REQUESTS_LIST_NAME}')/items`, {
         method: 'POST',
         headers: { 'X-RequestDigest': digest },
@@ -183,11 +209,68 @@ export async function updateItemStatus(itemId, newStatus) {
  */
 export async function updateRequestStatus(requestId, newStatus) {
     const digest = await getFormDigest();
-    const requestBody = { '__metadata': { 'type': `SP.Data.${REQUESTS_-LIST_NAME}ListItem` }, 'RequestStatus': newStatus };
+    const requestBody = { '__metadata': { 'type': `SP.Data.${REQUESTS_LIST_NAME}ListItem` }, 'RequestStatus': newStatus };
 
     await spFetch(`/_api/web/lists/getbytitle('${REQUESTS_LIST_NAME}')/items(${requestId})`, {
         method: 'POST',
         headers: { 'X-RequestDigest': digest, 'IF-MATCH': '*', 'X-HTTP-Method': 'MERGE' },
         body: JSON.stringify(requestBody)
     });
+}
+
+/**
+ * מחיקה בקשה.
+ * @param {number} requestId - מזהה הבקשה.
+ */
+export async function deleteRequest(requestId) {
+    const digest = await getFormDigest();
+
+    await spFetch(`/_api/web/lists/getbytitle('${REQUESTS_LIST_NAME}')/items(${requestId})`, {
+        method: 'POST',
+        headers: { 
+            'X-RequestDigest': digest, 
+            'IF-MATCH': '*', 
+            'X-HTTP-Method': 'DELETE' 
+        }
+    });
+}
+
+/**
+ * מחזיר את כל המשתמשים במערכת.
+ * @returns {Promise<Array<object>>} - מערך של משתמשים.
+ */
+export async function getAllUsers() {
+    const endpoint = '/_api/web/siteusers?$select=Id,Title';
+    const data = await spFetch(endpoint);
+    return data.results.map(user => ({
+        id: user.Id,
+        name: user.Title
+    }));
+}
+
+/**
+ * מחזיר בקשות ששותפו עם המשתמש הנוכחי.
+ * @returns {Promise<Array<object>>} - מערך של בקשות משותפות.
+ */
+export async function getSharedRequests() {
+    const currentUserData = await getCurrentUser();
+    const endpoint = `/_api/web/lists/getbytitle('${REQUESTS_LIST_NAME}')/items?$select=Id,Title,Created,RequestStatus,SharedWith,Author/Id,Author/Title&$expand=Author&$orderby=Created desc`;
+    const data = await spFetch(endpoint);
+    
+    // Filter requests where current user is in SharedWith array
+    return data.results
+        .filter(item => {
+            if (!item.SharedWith) return false;
+            const sharedWith = JSON.parse(item.SharedWith);
+            return sharedWith.includes(currentUserData.name);
+        })
+        .map(item => ({
+            id: item.Id,
+            reason: item.Title,
+            status: item.RequestStatus,
+            author: item.Author.Title,
+            created: new Date(item.Created).toLocaleDateString('he-IL'),
+            createdDate: new Date(item.Created),
+            sharedWith: JSON.parse(item.SharedWith)
+        }));
 }

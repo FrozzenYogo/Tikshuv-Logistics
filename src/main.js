@@ -17,7 +17,39 @@ async function init() {
     try {
         // קודם כל, מבררים מי המשתמש ומה ההרשאות שלו
         const currentUser = await api.getCurrentUser();
-        document.getElementById('user-display').textContent = `שלום, ${currentUser.name}`;
+        document.getElementById('user-name').textContent = currentUser.name;
+        document.getElementById('dropdown-user-name').textContent = currentUser.name;
+        document.getElementById('dropdown-user-department').textContent = currentUser.department;
+        document.getElementById('dropdown-user-rank').textContent = currentUser.rank;
+        
+        // Show role only for admin
+        const roleElement = document.getElementById('dropdown-user-role');
+        const roleRow = roleElement.closest('.user-info-item');
+        if (currentUser.isAdmin) {
+            roleElement.textContent = 'מנהל';
+            roleRow.style.display = 'flex';
+        } else {
+            roleRow.style.display = 'none';
+        }
+        
+        // Setup user dropdown toggle
+        const userDisplayBtn = document.getElementById('user-display');
+        const userDropdown = document.getElementById('user-dropdown');
+        
+        userDisplayBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            userDropdown.style.display = userDropdown.style.display === 'none' ? 'block' : 'none';
+        });
+        
+        // Close dropdown when clicking outside
+        document.addEventListener('click', () => {
+            userDropdown.style.display = 'none';
+        });
+        
+        // Prevent dropdown from closing when clicking inside it
+        userDropdown.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
         
         // מעבירים את פרטי המשתמש למודול ה-UI שישתמש בהם
         ui.setCurrentUser(currentUser);

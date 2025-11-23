@@ -11,6 +11,9 @@
     <!-- קישור לקובץ העיצוב שיהיה באותה תיקייה -->
     <link rel="stylesheet" href="style.css">
     
+    <!-- Mock API for testing without SharePoint - load BEFORE main.js -->
+    <script src="src/mockApi.js" type="module"></script>
+    
     <!-- קישור לקובץ ה-JS הראשי. type="module" חיוני! -->
     <script src="src/main.js" type="module" defer></script>
 </head>
@@ -18,7 +21,38 @@
     <header class="app-header">
         <h1>מערכת ניהול בקשות ציוד</h1>
         <!-- כאן יוצג שם המשתמש המחובר -->
-        <div id="user-display"></div>
+        <div class="user-menu">
+            <button id="user-display" class="user-display-btn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <span id="user-name"></span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chevron">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+            </button>
+            <div id="user-dropdown" class="user-dropdown" style="display: none;">
+                <div class="user-info">
+                    <div class="user-info-item">
+                        <strong>שם:</strong>
+                        <span id="dropdown-user-name"></span>
+                    </div>
+                    <div class="user-info-item">
+                        <strong>יחידה ארגונית:</strong>
+                        <span id="dropdown-user-department"></span>
+                    </div>
+                    <div class="user-info-item">
+                        <strong>דרגה:</strong>
+                        <span id="dropdown-user-rank"></span>
+                    </div>
+                    <div class="user-info-item">
+                        <strong>הרשאות:</strong>
+                        <span id="dropdown-user-role"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
     </header>
 
     <main id="app-root">
@@ -39,16 +73,75 @@
         </div>
         <div class="dashboard-filters" id="dashboard-filters-container" style="display: none;">
             <input type="search" id="search-input" placeholder="חיפוש לפי מספר, סיבה או מגיש...">
-            <select id="status-filter">
-                <option value="all">כל הסטטוסים</option>
-                <option value="ממתין">ממתין</option>
-                <option value="מאושר">מאושר</option>
-                <option value="נדחה">נדחה</option>
-                <option value="מאושר חלקית">מאושר חלקית</option>
-            </select>
+            <div class="filter-dropdown-wrapper">
+                <button class="filter-btn" id="main-filter-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="4" y1="21" x2="4" y2="14"></line>
+                        <line x1="4" y1="10" x2="4" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12" y2="3"></line>
+                        <line x1="20" y1="21" x2="20" y2="16"></line>
+                        <line x1="20" y1="12" x2="20" y2="3"></line>
+                        <line x1="1" y1="14" x2="7" y2="14"></line>
+                        <line x1="9" y1="8" x2="15" y2="8"></line>
+                        <line x1="17" y1="16" x2="23" y2="16"></line>
+                    </svg>
+                    <span class="filter-badge" id="filter-badge" style="display: none;">0</span>
+                </button>
+                <div class="filter-dropdown" id="main-filter-dropdown" style="display: none;">
+                    <div class="filter-category-wrapper">
+                        <div class="filter-category" data-category="status">
+                            <span>סטטוס</span>
+                            <svg class="category-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </div>
+                        <div class="filter-sub-items" data-parent="status" style="display: none;">
+                            <label><input type="checkbox" value="ממתין" class="status-filter"> ממתין</label>
+                            <label><input type="checkbox" value="מאושר" class="status-filter"> מאושר</label>
+                            <label><input type="checkbox" value="נדחה" class="status-filter"> נדחה</label>
+                            <label><input type="checkbox" value="מאושר חלקית" class="status-filter"> מאושר חלקית</label>
+                        </div>
+                    </div>
+                    <div class="filter-category-wrapper">
+                        <div class="filter-category" data-category="items">
+                            <span>פריטים</span>
+                            <svg class="category-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </div>
+                        <div class="filter-sub-items" data-parent="items" style="display: none;">
+                            <label><input type="checkbox" value="מסך" class="items-filter"> מסך</label>
+                            <label><input type="checkbox" value="מחשב" class="items-filter"> מחשב</label>
+                            <label><input type="checkbox" value="מצלמה" class="items-filter"> מצלמה</label>
+                            <label><input type="checkbox" value="רמקול" class="items-filter"> רמקול</label>
+                            <label><input type="checkbox" value="טונר למדפסת" class="items-filter"> טונר למדפסת</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="sort-dropdown-wrapper">
+                <button class="sort-btn" id="sort-filter-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M11 5h10"></path>
+                        <path d="M11 9h7"></path>
+                        <path d="M11 13h4"></path>
+                        <path d="M3 17l3 3 3-3"></path>
+                        <path d="M6 18V4"></path>
+                    </svg>
+                </button>
+                <div class="sort-dropdown" id="sort-filter-dropdown" style="display: none;">
+                    <div class="sort-option" data-value="newest">החדשות ביותר</div>
+                    <div class="sort-option" data-value="oldest">הישנות ביותר</div>
+                </div>
+            </div>
         </div>
         <div class="requests-grid" id="requests-grid-container">
             <!-- כאן יופיעו כרטיסי הבקשות -->
+        </div>
+        <div id="shared-requests-section" style="display: none;">
+            <h3 class="shared-section-title">בקשות ששותפו איתי</h3>
+            <div id="shared-requests-grid" class="requests-grid"></div>
         </div>
     </template>
 
@@ -56,14 +149,16 @@
     <template id="request-card-template">
         <div class="request-card" tabindex="0">
             <div class="card-header">
-                <span class="request-id"></span>
+                <span class="request-author"></span>
                 <span class="request-status"></span>
             </div>
             <div class="card-body">
                 <p class="request-reason"></p>
+                <p class="request-categories" style="display: none;"></p>
+                <p class="request-shared-users" style="display: none;"></p>
             </div>
             <div class="card-footer">
-                <span class="request-author"></span>
+                <span class="request-id"></span>
                 <span class="request-date"></span>
             </div>
         </div>
@@ -81,7 +176,15 @@
                 <div class="modal-body">
                     <h4>סיבת הבקשה:</h4>
                     <p class="modal-reason"></p>
+                    <div class="modal-shared-users-section" style="display: none;">
+                        <h4>שותף עם:</h4>
+                        <p class="modal-shared-users"></p>
+                    </div>
                     <h4>פריטים:</h4>
+                    <div class="bulk-actions" style="display: none;">
+                        <button class="btn-approve-all" id="approve-all-btn">אשר הכל</button>
+                        <button class="btn-reject-all" id="reject-all-btn">דחה הכל</button>
+                    </div>
                     <table class="items-table">
                         <thead>
                             <tr>
@@ -93,9 +196,17 @@
                         <tbody></tbody>
                     </table>
                 </div>
+                <button class="modal-delete-icon-btn" id="delete-request-btn" style="display: none;" title="מחק בקשה">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                        <line x1="10" y1="11" x2="10" y2="17"></line>
+                        <line x1="14" y1="11" x2="14" y2="17"></line>
+                    </svg>
+                </button>
                 <div class="modal-actions" style="display: none;">
-                    <button class="btn-secondary" id="approve-all-btn">אשר הכל</button>
-                    <button class="btn-danger" id="reject-all-btn">דחה הכל</button>
+                    <button class="btn-primary" id="save-btn">שמור שינויים</button>
+                    <button class="btn-tertiary" id="modal-cancel-btn">ביטול</button>
                 </div>
             </div>
         </div>
@@ -103,21 +214,37 @@
 
     <!-- תבנית לטופס יצירת בקשה חדשה -->
     <template id="new-request-form-template">
-        <div class="form-container">
-            <h2>בקשת ציוד חדשה</h2>
-            <form id="new-request-form">
-                <div class="form-group">
-                    <label for="request-reason-input">סיבת הבקשה (חובה)</label>
-                    <textarea id="request-reason-input" rows="3" required placeholder="לדוגמה: הקמת עמדת עבודה לעובד חדש"></textarea>
+        <div class="modal-overlay">
+            <div class="modal-content">
+                <button class="modal-close-btn" title="סגירה">&times;</button>
+                <div class="modal-header">
+                    <h3>בקשת ציוד חדשה</h3>
                 </div>
-                <h3>פריטים</h3>
-                <div id="items-list"></div>
-                <button type="button" id="add-item-btn" class="btn-secondary">הוסף פריט +</button>
-                <div class="form-actions">
-                    <button type="submit" class="btn-primary">שלח בקשה</button>
-                    <button type="button" id="cancel-btn" class="btn-tertiary">ביטול</button>
+                <div class="modal-body">
+                    <form id="new-request-form">
+                        <div class="form-group">
+                            <label for="request-reason-input">סיבת הבקשה (חובה)</label>
+                            <textarea id="request-reason-input" rows="3" required placeholder="לדוגמה: הקמת עמדת עבודה לעובד חדש"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="shared-users-input">שתף בקשה עם משתמשים</label>
+                            <div id="shared-users-container">
+                                <select id="shared-users-input" class="shared-users-select">
+                                    <option value="">בחר משתמש...</option>
+                                </select>
+                                <div id="selected-shared-users" class="selected-shared-users"></div>
+                            </div>
+                        </div>
+                        <h4>פריטים</h4>
+                        <div id="items-list"></div>
+                        <button type="button" id="add-item-btn" class="btn-secondary">הוסף פריט +</button>
+                        <div class="form-actions">
+                            <button type="submit" class="btn-primary">שלח בקשה</button>
+                            <button type="button" id="cancel-btn" class="btn-tertiary">ביטול</button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+            </div>
         </div>
     </template>
 </body>
