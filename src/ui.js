@@ -1,5 +1,6 @@
 // קובץ זה אחראי על כל מה שקשור ל-DOM: רינדור תצוגות, עדכון אלמנטים וטיפול באירועים.
-import * as api from './api.js';
+// Use mock API for local development (change to './api.js' for SharePoint)
+import * as api from './api-mock.js';
 import { showToast, Loader } from './utils.js';
 
 const appRoot = document.getElementById('app-root');

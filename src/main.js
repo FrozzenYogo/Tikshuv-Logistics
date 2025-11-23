@@ -1,7 +1,8 @@
 // קובץ זה הוא נקודת הכניסה לאפליקציה.
 // הוא אחראי על אתחול המערכת וחיבור בין כל המודולים.
 import * as ui from './ui.js';
-import * as api from './api.js';
+// Use mock API for local development (change to './api.js' for SharePoint)
+import * as api from './api-mock.js';
 import { showToast } from './utils.js';
 
 /**
